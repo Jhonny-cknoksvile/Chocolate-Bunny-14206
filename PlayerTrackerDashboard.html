@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Player Tracker</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0f0f0f;
+      color: #e0e0e0;
+      font-family: 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Top bar ── */
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 18px;
+      background: #1a1a1a;
+      border-bottom: 1px solid #2a2a2a;
+      flex-shrink: 0;
+    }
+
+    #topbar h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #5dade2;
+      letter-spacing: 0.5px;
+    }
+
+    #status-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #555;
+      flex-shrink: 0;
+    }
+    #status-dot.connected { background: #2ecc71; box-shadow: 0 0 6px #2ecc71; }
+    #status-dot.error     { background: #e74c3c; box-shadow: 0 0 6px #e74c3c; }
+
+    #status-text { font-size: 12px; color: #888; }
+
+    #server-input-wrap {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #server-input-wrap input {
+      background: #252525;
+      border: 1px solid #333;
+      color: #e0e0e0;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      width: 200px;
+    }
+
+    #server-input-wrap button {
+      background: #5dade2;
+      color: #000;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #server-input-wrap button:hover { background: #85c1e9; }
+
+    /* ── Dimension tabs ── */
+    #dim-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 8px 18px;
+      background: #141414;
+      border-bottom: 1px solid #222;
+      flex-shrink: 0;
+    }
+
+    .dim-tab {
+      padding: 4px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid #333;
+      background: #1e1e1e;
+      color: #aaa;
+      transition: all 0.15s;
+    }
+    .dim-tab.active {
+      background: #5dade2;
+      color: #000;
+      border-color: #5dade2;
+      font-weight: 600;
+    }
+
+    /* ── Main layout ── */
+    #main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Map ── */
+    #map-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: #111;
+      cursor: grab;
+    }
+    #map-wrap:active { cursor: grabbing; }
+
+    #map-canvas {
+      position: absolute;
+      top: 0; left: 0;
+    }
+
+    #map-hint {
+      position: absolute;
+      bottom: 12px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      color: #444;
+      pointer-events: none;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 240px;
+      background: #141414;
+      border-left: 1px solid #222;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    #sidebar h2 {
+      font-size: 12px;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 12px 14px 8px;
+      border-bottom: 1px solid #222;
+    }
+
+    #player-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .player-card {
+      background: #1c1c1c;
+      border: 1px solid #2a2a2a;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 6px;
+      transition: border-color 0.15s;
+      cursor: pointer;
+    }
+    .player-card:hover { border-color: #5dade2; }
+    .player-card.selected { border-color: #5dade2; background: #1a2530; }
+
+    .player-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e0e0e0;
+      margin-bottom: 4px;
+    }
+
+    .player-coords {
+      font-size: 11px;
+      color: #888;
+      font-family: monospace;
+    }
+
+    .player-dim {
+      display: inline-block;
+      font-size: 10px;
+      margin-top: 5px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    .dim-Overworld { background: #1a4a2a; color: #2ecc71; }
+    .dim-Nether    { background: #4a1a1a; color: #e74c3c; }
+    .dim-End       { background: #2a1a4a; color: #9b59b6; }
+
+    .player-health {
+      font-size: 11px;
+      color: #e74c3c;
+      margin-top: 3px;
+    }
+
+    #no-players {
+      text-align: center;
+      color: #444;
+      font-size: 12px;
+      margin-top: 30px;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #111; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="status-dot"></div>
+  <h1>⛏ Player Tracker</h1>
+  <span id="status-text">Not connected</span>
+  <div id="server-input-wrap">
+    <input id="server-url" type="text" value="http://localhost:25580" placeholder="http://serverip:25580" />
+    <button onclick="connect()">Connect</button>
+  </div>
+</div>
+
+<div id="dim-tabs">
+  <div class="dim-tab active" onclick="setDim('Overworld')">🌿 Overworld</div>
+  <div class="dim-tab" onclick="setDim('Nether')">🔥 Nether</div>
+  <div class="dim-tab" onclick="setDim('End')">🌌 End</div>
+</div>
+
+<div id="main">
+  <div id="map-wrap">
+    <canvas id="map-canvas"></canvas>
+    <div id="map-hint">Scroll to zoom · Drag to pan</div>
+  </div>
+  <div id="sidebar">
+    <h2>Online Players</h2>
+    <div id="player-list"><div id="no-players">No players found</div></div>
+  </div>
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let players = [];
+  let currentDim = 'Overworld';
+  let selectedPlayer = null;
+  let serverUrl = 'http://localhost:25580';
+  let pollInterval = null;
+  let connected = false;
+
+  // Map pan/zoom
+  let scale = 0.5;         // pixels per block
+  let offsetX = 0;
+  let offsetY = 0;
+  let dragging = false;
+  let dragStart = { x: 0, y: 0 };
+
+  const canvas = document.getElementById('map-canvas');
+  const ctx = canvas.getContext('2d');
+  const mapWrap = document.getElementById('map-wrap');
+
+  // Player colors (cycle through these)
+  const COLORS = ['#5dade2','#2ecc71','#e74c3c','#f39c12','#9b59b6','#1abc9c','#e67e22','#e91e63'];
+
+  // ── Connection ─────────────────────────────────────────────────────────────
+  function connect() {
+    serverUrl = document.getElementById('server-url').value.trim().replace(/\/$/, '');
+    if (pollInterval) clearInterval(pollInterval);
+    fetchPlayers();
+    pollInterval = setInterval(fetchPlayers, 1000);
+  }
+
+  async function fetchPlayers() {
+    try {
+      const res = await fetch(serverUrl + '/players', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Bad response');
+      const data = await res.json();
+      players = data.players || [];
+      setStatus(true);
+      renderSidebar();
+      drawMap();
+    } catch (e) {
+      setStatus(false);
+    }
+  }
+
+  function setStatus(ok) {
+    connected = ok;
+    const dot = document.getElementById('status-dot');
+    const txt = document.getElementById('status-text');
+    dot.className = 'status-dot ' + (ok ? 'connected' : 'error');
+    txt.textContent = ok ? `Connected · ${players.length} player${players.length !== 1 ? 's' : ''}` : 'Connection failed';
+  }
+
+  // ── Dimension tab ──────────────────────────────────────────────────────────
+  function setDim(dim) {
+    currentDim = dim;
+    document.querySelectorAll('.dim-tab').forEach((t, i) => {
+      t.classList.toggle('active', ['Overworld','Nether','End'][i] === dim);
+    });
+    drawMap();
+    renderSidebar();
+  }
+
+  // ── Sidebar ────────────────────────────────────────────────────────────────
+  function renderSidebar() {
+    const list = document.getElementById('player-list');
+    const visible = players.filter(p => p.dimension === currentDim);
+
+    if (visible.length === 0) {
+      list.innerHTML = '<div id="no-players">No players in ' + currentDim + '</div>';
+      return;
+    }
+
+    list.innerHTML = visible.map((p, i) => {
+      const color = COLORS[players.indexOf(p) % COLORS.length];
+      const isSelected = selectedPlayer === p.name;
+      return `
+        <div class="player-card ${isSelected ? 'selected' : ''}" onclick="selectPlayer('${p.name}')">
+          <div class="player-name" style="color:${color}">● ${p.name}</div>
+          <div class="player-coords">X: ${p.x} &nbsp; Y: ${p.y} &nbsp; Z: ${p.z}</div>
+          <div class="player-health">❤ ${p.health} / 20</div>
+          <span class="player-dim dim-${p.dimension}">${p.dimension}</span>
+        </div>`;
+    }).join('');
+  }
+
+  function selectPlayer(name) {
+    selectedPlayer = selectedPlayer === name ? null : name;
+    if (selectedPlayer) {
+      const p = players.find(p => p.name === name);
+      if (p) centerOn(p.x, p.z);
+    }
+    renderSidebar();
+    drawMap();
+  }
+
+  function centerOn(worldX, worldZ) {
+    const w = canvas.width;
+    const h = canvas.height;
+    offsetX = w / 2 - worldX * scale;
+    offsetY = h / 2 - worldZ * scale;
+    drawMap();
+  }
+
+  // ── Canvas / Map ───────────────────────────────────────────────────────────
+  function resizeCanvas() {
+    const rect = mapWrap.getBoundingClientRect();
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+    if (offsetX === 0 && offsetY === 0) {
+      offsetX = canvas.width / 2;
+      offsetY = canvas.height / 2;
+    }
+    drawMap();
+  }
+
+  function drawMap() {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Background
+    ctx.fillStyle = currentDim === 'Nether' ? '#1a0a0a' : currentDim === 'End' ? '#0a0a15' : '#0d1a0d';
+    ctx.fillRect(0, 0, w, h);
+
+    // Grid
+    drawGrid();
+
+    // Origin marker (0,0)
+    const ox = worldToScreen(0, 0);
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ox.x - 8, ox.y); ctx.lineTo(ox.x + 8, ox.y);
+    ctx.moveTo(ox.x, ox.y - 8); ctx.lineTo(ox.x, ox.y + 8);
+    ctx.stroke();
+
+    // Players
+    const visible = players.filter(p => p.dimension === currentDim);
+    visible.forEach((p, _) => {
+      const color = COLORS[players.indexOf(p) % COLORS.length];
+      const pos = worldToScreen(p.x, p.z);
+      const isSelected = selectedPlayer === p.name;
+      const r = isSelected ? 9 : 7;
+
+      // Glow on selected
+      if (isSelected) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 16;
+      }
+
+      // Dot
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+
+      // Name label
+      ctx.font = `bold ${isSelected ? 13 : 11}px Segoe UI`;
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+
+      // Label background
+      const label = p.name;
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(pos.x - tw / 2 - 3, pos.y - r - 17, tw + 6, 14);
+
+      ctx.fillStyle = color;
+      ctx.fillText(label, pos.x, pos.y - r - 4);
+    });
+  }
+
+  function drawGrid() {
+    const gridColor = currentDim === 'Nether' ? '#1f0e0e' : '#111a11';
+    ctx.strokeStyle = gridColor;
+    ctx.lineWidth = 0.5;
+
+    // Spacing: every 100 blocks
+    const spacing = 100 * scale;
+    if (spacing < 4) return;
+
+    const startX = ((offsetX % spacing) + spacing) % spacing;
+    const startY = ((offsetY % spacing) + spacing) % spacing;
+
+    for (let x = startX; x < canvas.width; x += spacing) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = startY; y < canvas.height; y += spacing) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    // Axis labels every 500 blocks
+    if (spacing * 5 > 30) {
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#333';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const step = 100;
+      const startBlockX = Math.floor(-offsetX / scale / step) * step;
+      const startBlockZ = Math.floor(-offsetY / scale / step) * step;
+      for (let bx = startBlockX; bx < (canvas.width - offsetX) / scale; bx += step) {
+        const sx = bx * scale + offsetX;
+        if (sx > 0 && sx < canvas.width) ctx.fillText(bx, sx + 2, 2);
+      }
+      for (let bz = startBlockZ; bz < (canvas.height - offsetY) / scale; bz += step) {
+        const sy = bz * scale + offsetY;
+        if (sy > 0 && sy < canvas.height) ctx.fillText(bz, 2, sy + 2);
+      }
+    }
+  }
+
+  function worldToScreen(wx, wz) {
+    return { x: wx * scale + offsetX, y: wz * scale + offsetY };
+  }
+
+  // ── Pan & Zoom ─────────────────────────────────────────────────────────────
+  mapWrap.addEventListener('mousedown', e => {
+    dragging = true;
+    dragStart = { x: e.clientX - offsetX, y: e.clientY - offsetY };
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    offsetX = e.clientX - dragStart.x;
+    offsetY = e.clientY - dragStart.y;
+    drawMap();
+  });
+
+  window.addEventListener('mouseup', () => dragging = false);
+
+  mapWrap.addEventListener('wheel', e => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    // World coords under cursor
+    const wx = (mx - offsetX) / scale;
+    const wz = (my - offsetY) / scale;
+
+    const delta = e.deltaY > 0 ? 0.85 : 1.18;
+    scale = Math.max(0.05, Math.min(20, scale * delta));
+
+    // Re-anchor to cursor
+    offsetX = mx - wx * scale;
+    offsetY = my - wz * scale;
+    drawMap();
+  }, { passive: false });
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+  connect();
+</script>
+</body>
+</html>
